@@ -1,0 +1,28 @@
+name: test-apifootball
+on: workflow_dispatch
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test API-Football (Europa League, current season)
+        env:
+          KEY: ${{ secrets.APIFOOTBALL_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then echo "SECRET MISSING: APIFOOTBALL_KEY"; exit 1; fi
+          BASE="https://v3.football.api-sports.io"
+          for Q in "league=3&season=2026&last=5" "league=3&season=2026&date=$(date -u +%F)" "league=2&season=2026&last=3"; do
+            echo "=== fixtures?$Q"
+            curl -s -H "x-apisports-key: $KEY" "$BASE/fixtures?$Q" > r.json
+            python3 - <<'PY'
+          import json
+          d = json.load(open("r.json"))
+          print("errors:", d.get("errors"))
+          print("results:", d.get("results"))
+          for f in d.get("response", [])[:5]:
+              fx, t, g = f["fixture"], f["teams"], f["goals"]
+              print(fx["date"][:16], "|", fx["status"]["short"], "|", t["home"]["name"], g["home"], "-", g["away"], t["away"]["name"])
+          PY
+          done
+          echo "=== status (requests used today)"
+          curl -s -H "x-apisports-key: $KEY" "$BASE/status" | python3 -c "import json,sys; d=json.load(sys.stdin); r=d.get('response',{}); print(r.get('subscription'), r.get('requests'))"
